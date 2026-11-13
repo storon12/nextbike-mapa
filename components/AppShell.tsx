@@ -136,7 +136,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
         <PickFiles className={`btn ${rides.length ? '' : 'btn-primary'}`}>{busy ? 'Načítám…' : 'Nahrát data'}</PickFiles>
-        <form
+        {process.env.NODE_ENV !== 'development' && <form
           method="post"
           action="/api/logout"
           onSubmit={() => {
@@ -145,7 +145,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           }}
         >
           <button className="btn btn-ghost logout" type="submit">Odhlásit</button>
-        </form>
+        </form>}
       </header>
       {error && (
         <div className="banner" role="alert">

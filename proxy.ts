@@ -6,6 +6,10 @@ const PUBLIC = ['/login', '/api/login', '/logo.png', '/icon.png']
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+  // Při lokálním vývoji (npm run dev) se heslo nevyžaduje; produkční build ho vyžaduje vždy.
+  if (process.env.NODE_ENV === 'development') {
+    return pathname === '/login' ? NextResponse.redirect(new URL('/', request.url)) : NextResponse.next()
+  }
   if (PUBLIC.includes(pathname)) return NextResponse.next()
 
   if (await verifySession(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next()
