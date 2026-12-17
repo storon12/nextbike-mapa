@@ -7,9 +7,10 @@ import { dayKey, dayStart, formatClock, formatDay, nf } from '@/lib/rides'
 import { buildTrips, ridesOverlappingDay, startHistogram, type LngLat } from '@/lib/trips'
 import { describeWeather, getWeather, type DayWeather } from '@/lib/weather'
 import { useDarkMode } from '@/lib/useDarkMode'
-import { FormatSelect, PickFiles } from '@/components/AppShell'
+import { FormatSelect, PickFiles, VanIcon } from '@/components/AppShell'
+import { DAY_MS } from '@/lib/rides'
 import Timeline from './Timeline'
-import type { MapCanvasHandle } from './MapCanvas'
+import { LEVEL_CSS, type DrawStats, type MapCanvasHandle } from './MapCanvas'
 
 const MapCanvas = dynamic(() => import('./MapCanvas'), { ssr: false })
 
@@ -17,7 +18,7 @@ const SPEEDS = [30, 60, 120, 300, 600, 1200]
 const START_TIME = 6 * 3600
 
 export default function MapPage() {
-  const { ready, rides, areas, rideArea, stations } = useData()
+  const { ready, mode, rides, areas, rideArea, stations, prediction } = useData()
   const dark = useDarkMode()
   const handle = useRef<MapCanvasHandle | null>(null)
 
@@ -50,6 +51,21 @@ export default function MapPage() {
     return buildTrips(ridesOverlappingDay(areaRides, start), start)
   }, [areaRides, day])
 
+  // --- Predikce: stanice a přesuny dodávkou ve zvoleném městě ---
+  const dayStartMs = day ? dayStart(day) : 0
+  const pStations = useMemo(
+    () => (prediction && cityIndex !== null ? prediction.stations.filter((s) => s.area === cityIndex) : []),
+    [prediction, cityIndex],
+  )
+  const relocations = useMemo(
+    () => (prediction && cityIndex !== null && day
+      ? prediction.relocations.filter((r) => r.area === cityIndex && r.t0 < dayStartMs + DAY_MS && r.t1 > dayStartMs)
+      : []),
+    [prediction, cityIndex, day, dayStartMs],
+  )
+  const relocTotal = useMemo(() => relocations.reduce((s, r) => s + r.bikes, 0), [relocations])
+  const relocMarks = useMemo(() => relocations.map((r) => (r.t0 - dayStartMs) / 1000), [relocations, dayStartMs])
+
   const histogram = useMemo(() => startHistogram(trips), [trips])
   const starts = useMemo(() => trips.map((t) => t.a).filter((a) => a >= 0 && a < 86_400), [trips])
 
@@ -62,7 +78,8 @@ export default function MapPage() {
   const [playing, setPlaying] = useState(true)
   const [speed, setSpeed] = useState(300)
   const [clock, setClock] = useState(START_TIME)
-  const [active, setActive] = useState(0)
+  const [stats, setStats] = useState<DrawStats>({ active: 0, docked: 0, inVans: 0, vans: 0, relocDone: 0 })
+  const active = stats.active
   const timeRef = useRef(START_TIME)
   const playingRef = useRef(playing)
   const speedRef = useRef(speed)
@@ -73,7 +90,7 @@ export default function MapPage() {
     dirty.current = true
   }, [playing, speed])
 
-  useEffect(() => { dirty.current = true }, [trips, areaStations, dark])
+  useEffect(() => { dirty.current = true }, [trips, areaStations, dark, pStations, relocations])
 
   useEffect(() => {
     let raf = 0
@@ -96,7 +113,7 @@ export default function MapPage() {
         if (now - lastUi > 100 || !playingRef.current) {
           lastUi = now
           setClock(timeRef.current)
-          setActive(n)
+          setStats(n)
         }
       }
       raf = requestAnimationFrame(tick)
@@ -118,14 +135,15 @@ export default function MapPage() {
   // Po změně města přiblížit mapu na oblast, kde se jezdí.
   useEffect(() => {
     if (!area) return
-    const lats = areaRides.map((r) => r.sLat).sort((a, b) => a - b)
-    const lngs = areaRides.map((r) => r.sLng).sort((a, b) => a - b)
+    const pts = [...areaRides.map((r) => [r.sLat, r.sLng]), ...pStations.map((s) => [s.lat, s.lng])]
+    const lats = pts.map((p) => p[0]).sort((a, b) => a - b)
+    const lngs = pts.map((p) => p[1]).sort((a, b) => a - b)
     const q = (arr: number[], p: number) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))]
     const bounds: [LngLat, LngLat] | null = lats.length > 5 ? [[q(lngs, 0.05), q(lats, 0.05)], [q(lngs, 0.95), q(lats, 0.95)]] : null
     const id = setTimeout(() => handle.current?.fitTo(bounds, [area.lng, area.lat]), 50)
     return () => clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cityIndex, areaRides.length])
+  }, [cityIndex, areaRides.length, pStations.length])
 
   // Klávesy: mezerník = přehrát/zastavit, šipky = ±5 min.
   useEffect(() => {
@@ -162,9 +180,17 @@ export default function MapPage() {
 
   return (
     <div className="map-page">
-      <MapCanvas handleRef={handle} trips={trips} stations={areaStations} dark={dark} />
+      <MapCanvas
+        handleRef={handle}
+        trips={trips}
+        stations={areaStations}
+        dark={dark}
+        pStations={pStations}
+        relocations={relocations}
+        dayStartMs={dayStartMs}
+      />
 
-      {ready && !hasData && <EmptyState />}
+      {ready && mode && !hasData && <EmptyState predict={mode === 'predict'} />}
 
       {hasData && area && day && (
         <>
@@ -204,6 +230,33 @@ export default function MapPage() {
                 )}
               </div>
             </div>
+            {prediction && (
+              <>
+                <div className="stats">
+                  <div className="stat">
+                    <span className="label">Na stanicích</span>
+                    <span className="stat-value num">{nf.format(stats.docked)}</span>
+                    <span className="stat-unit">kol</span>
+                  </div>
+                  <div className="stat van-stat">
+                    <span className="label">V dodávkách</span>
+                    <span className="stat-value num">{nf.format(stats.inVans)}</span>
+                    <span className="stat-unit num">{stats.vans ? `${stats.vans} ${stats.vans === 1 ? 'dodávka' : stats.vans <= 4 ? 'dodávky' : 'dodávek'}` : 'kol'}</span>
+                  </div>
+                  <div className="stat van-stat">
+                    <span className="label">Přesuny</span>
+                    <span className="stat-value num">{nf.format(stats.relocDone)}<span className="muted">/{nf.format(relocations.length)}</span></span>
+                    <span className="stat-unit num">{nf.format(relocTotal)} kol za den</span>
+                  </div>
+                </div>
+                <div className="legend" aria-label="Legenda">
+                  {(['empty', 'low', 'ok', 'full'] as const).map((l) => (
+                    <span key={l}><i style={{ background: LEVEL_CSS[l] }} />{LEGEND[l]}</span>
+                  ))}
+                  <span className="legend-van"><VanIcon />přesun kol</span>
+                </div>
+              </>
+            )}
           </section>
 
           <section className="panel player" aria-label="Přehrávání">
@@ -235,7 +288,7 @@ export default function MapPage() {
                 ))}
               </div>
             </div>
-            <Timeline bins={histogram} time={clock} onSeek={seek} />
+            <Timeline bins={histogram} time={clock} onSeek={seek} marks={relocMarks} />
           </section>
         </>
       )}
@@ -243,7 +296,27 @@ export default function MapPage() {
   )
 }
 
-function EmptyState() {
+const LEGEND = { empty: 'prázdná', low: 'málo kol', ok: 'v pořádku', full: 'plná' }
+
+function EmptyState({ predict }: { predict: boolean }) {
+  if (predict) {
+    return (
+      <div className="empty-wrap">
+        <div className="empty">
+          <h1>Predikce provozu</h1>
+          <p>
+            Nahraj soubor s predikcí. Má stejné sloupce jako export výpůjček a navíc sloupec <code>record_type</code> se stavy stanic
+            (<code>stock</code>) a přesuny kol dodávkou (<code>relocation</code>). Formát popisuje <code>docs/PREDIKCE.md</code>.
+          </p>
+          <PickFiles className="dropzone">
+            <strong>Vyber soubor s predikcí (CSV nebo XLSX), nebo ho sem přetáhni</strong>
+            <span className="muted">Na mapě uvidíš jízdy, aktuální počet kol na stanicích a dodávky s počtem převážených kol.</span>
+          </PickFiles>
+          <FormatSelect />
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="empty-wrap">
       <div className="empty">

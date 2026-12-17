@@ -35,9 +35,9 @@ export function loadStations(): Promise<StationData> {
 
 const MAX_CITY_KM = 30
 
-// Každou jízdu přiřadí k nejbližšímu městu se stanicemi Nextbike (podle místa
-// startu). Výsledek je pole měst seřazené podle počtu jízd a pole indexů pro jízdy.
-export function detectAreas(rides: Ride[], cities: City[]): { areas: Area[]; rideArea: Int32Array } {
+// Vrátí funkci, která k bodu najde nejbližší město se stanicemi Nextbike
+// (index do cities, nebo -1, když je všechno dál než MAX_CITY_KM).
+export function cityFinder(cities: City[]): (lat: number, lng: number) => number {
   // Hrubá mřížka po 0,5° zrychlí hledání nejbližšího města.
   const grid = new Map<string, number[]>()
   const key = (lat: number, lng: number) => `${Math.floor(lat * 2)}:${Math.floor(lng * 2)}`
@@ -49,7 +49,7 @@ export function detectAreas(rides: Ride[], cities: City[]): { areas: Area[]; rid
   })
 
   const cache = new Map<string, number>()
-  const nearest = (lat: number, lng: number) => {
+  return (lat: number, lng: number) => {
     const ck = `${lat.toFixed(3)}:${lng.toFixed(3)}`
     const hit = cache.get(ck)
     if (hit !== undefined) return hit
@@ -66,7 +66,12 @@ export function detectAreas(rides: Ride[], cities: City[]): { areas: Area[]; rid
     cache.set(ck, best)
     return best
   }
+}
 
+// Každou jízdu přiřadí k nejbližšímu městu se stanicemi Nextbike (podle místa
+// startu). Výsledek je pole měst seřazené podle počtu jízd a pole indexů pro jízdy.
+export function detectAreas(rides: Ride[], cities: City[]): { areas: Area[]; rideArea: Int32Array } {
+  const nearest = cityFinder(cities)
   const rideArea = new Int32Array(rides.length)
   const counts = new Map<number, number>()
   rides.forEach((r, i) => {

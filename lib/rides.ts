@@ -34,13 +34,13 @@ export const FORMAT_LABELS: Record<DataFormat, string> = {
   xlsx: 'XLSX – export z nextSTATS',
 }
 
-type Row = Record<string, unknown>
+export type Row = Record<string, unknown>
 
 // Starý CSV export má stanice ve sloupcích start_place_id / end_place_id,
 // nový XLSX v start_place / end_place. Ostatní potřebné sloupce jsou stejné.
 const REQUIRED = ['uid', 'start_time', 'end_time', 'start_lat', 'start_lng', 'end_lat', 'end_lng']
 
-function num(v: unknown): number {
+export function num(v: unknown): number {
   if (v == null) return NaN
   const s = String(v).trim().replace(',', '.')
   return s ? Number(s) : NaN
@@ -96,9 +96,8 @@ async function readXlsx(file: File): Promise<{ fields: string[]; rows: Row[] }> 
   return { fields, rows }
 }
 
-// Z exportu se berou jen sloupce potřebné pro mapu a výpočty. Jména, e-maily,
-// telefony a ID zákazníků se do paměti aplikace vůbec neuloží.
-export async function parseRentalsFile(file: File, format: DataFormat = 'auto'): Promise<{ rides: Ride[]; report: FileReport }> {
+// Přečte CSV/TSV nebo XLSX jako tabulku se záhlavím převedeným na malá písmena.
+export async function readTable(file: File, format: DataFormat = 'auto'): Promise<{ fields: string[]; rows: Row[] }> {
   if (file.size === 0) throw new Error(`Soubor ${file.name} je prázdný.`)
   const zip = await isZip(file)
   const kind = format === 'auto' ? (zip ? 'xlsx' : 'csv') : format
@@ -108,8 +107,13 @@ export async function parseRentalsFile(file: File, format: DataFormat = 'auto'):
   if (kind === 'xlsx' && !zip) {
     throw new Error(`Soubor ${file.name} není XLSX, ale jako formát je vybrané XLSX. Přepni formát na CSV (nebo Automaticky) a nahraj ho znovu.`)
   }
+  return kind === 'xlsx' ? readXlsx(file) : readCsv(file)
+}
 
-  const { fields, rows } = kind === 'xlsx' ? await readXlsx(file) : await readCsv(file)
+// Z exportu se berou jen sloupce potřebné pro mapu a výpočty. Jména, e-maily,
+// telefony a ID zákazníků se do paměti aplikace vůbec neuloží.
+export async function parseRentalsFile(file: File, format: DataFormat = 'auto'): Promise<{ rides: Ride[]; report: FileReport }> {
+  const { fields, rows } = await readTable(file, format)
   const missing = REQUIRED.filter((c) => !fields.includes(c))
   if (missing.length) {
     throw new Error(`Soubor ${file.name} nevypadá jako export výpůjček z Nextbike (chybí sloupce: ${missing.join(', ')}).`)

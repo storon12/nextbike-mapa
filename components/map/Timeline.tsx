@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { formatClock } from '@/lib/rides'
 
 // Histogram výpůjček po 15 minutách; kliknutím nebo tažením se přeskočí na daný čas.
-export default function Timeline({ bins, time, onSeek }: { bins: number[]; time: number; onSeek: (t: number) => void }) {
+export default function Timeline({ bins, time, onSeek, marks = [] }: { bins: number[]; time: number; onSeek: (t: number) => void; marks?: number[] }) {
   const ref = useRef<HTMLDivElement>(null)
   const max = Math.max(1, ...bins)
   const W = bins.length * 10
@@ -52,6 +52,9 @@ export default function Timeline({ bins, time, onSeek }: { bins: number[]; time:
             const h = n ? Math.max(2, (n / max) * (H - 4)) : 0
             return <rect key={i} x={i * 10 + 1} y={H - h} width={8} height={h} className={i * 10 + 5 < x ? 'tl-bar past' : 'tl-bar'} />
           })}
+          {marks.filter((m) => m >= 0 && m < 86_400).map((m, i) => (
+            <rect key={`m${i}`} x={(m / 86_400) * W - 1.5} y={0} width={3} height={7} className="tl-mark" />
+          ))}
           <line x1={x} x2={x} y1={0} y2={H} className="tl-cursor" />
           <rect x={x - 5} y={0} width={10} height={3} className="tl-head" />
         </svg>

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { useData } from '@/lib/store'
+import { useData, type Mode } from '@/lib/store'
 import { FORMAT_LABELS, nf, type DataFormat } from '@/lib/rides'
 
 export function PickFiles({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
@@ -58,6 +58,71 @@ export function FormatSelect({ compact }: { compact?: boolean }) {
   )
 }
 
+// Přepínač režimu v hlavičce.
+export function ModeSwitch() {
+  const { mode, setMode } = useData()
+  return (
+    <div className="mode-switch" role="radiogroup" aria-label="Režim mapy">
+      {(Object.keys(MODES) as Mode[]).map((m) => (
+        <button key={m} role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} onClick={() => setMode(m)}>
+          {MODES[m].short}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const MODES: Record<Mode, { short: string; title: string; text: string }> = {
+  real: {
+    short: 'Reálná data',
+    title: 'Ukázka reálných dat',
+    text: 'Přehrání skutečných výpůjček z exportu Nextbike (CSV z Officu nebo XLSX z nextSTATS).',
+  },
+  predict: {
+    short: 'Predikce',
+    title: 'Predikce',
+    text: 'Predikovaný provoz z připraveného souboru: jízdy, aktuální počet kol na stanicích a přesuny kol dodávkou.',
+  },
+}
+
+// Volba režimu při otevření aplikace.
+function ModeChooser() {
+  const { setMode } = useData()
+  return (
+    <div className="mode-wrap" role="dialog" aria-modal="true" aria-labelledby="mode-title">
+      <div className="mode-dialog">
+        <h1 id="mode-title">S jakými daty budeš pracovat?</h1>
+        <div className="mode-cards">
+          {(Object.keys(MODES) as Mode[]).map((m) => (
+            <button key={m} className={`mode-card ${m}`} onClick={() => setMode(m)}>
+              <span className="mode-icon" aria-hidden="true">{m === 'real' ? <RealIcon /> : <VanIcon />}</span>
+              <strong>{MODES[m].title}</strong>
+              <span>{MODES[m].text}</span>
+            </button>
+          ))}
+        </div>
+        <p className="hint">Režim jde kdykoliv přepnout v hlavičce. Data obou režimů se ukládají zvlášť.</p>
+      </div>
+    </div>
+  )
+}
+
+function RealIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="6" cy="16" r="3.5" /><circle cx="18" cy="16" r="3.5" /><path d="M6 16l4-7h5l3 7M10 9l-1.5-3H6.5M14 6h2.5" />
+    </svg>
+  )
+}
+
+export function VanIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3.2v2.8h-7" /><circle cx="6.5" cy="17" r="1.8" /><circle cx="16.5" cy="17" r="1.8" />
+    </svg>
+  )
+}
+
 const NAV = [
   { href: '/', label: 'Mapa jízd' },
   { href: '/eko', label: 'Eko analýza' },
@@ -65,7 +130,7 @@ const NAV = [
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const { rides, reports, busy, error, dismissError, addFiles, removeFile } = useData()
+  const { ready, mode, prediction, rides, reports, busy, error, dismissError, addFiles, removeFile } = useData()
   const [showFiles, setShowFiles] = useState(false)
   const [dragging, setDragging] = useState(false)
   const popRef = useRef<HTMLDivElement>(null)
@@ -124,6 +189,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
         </nav>
+        <ModeSwitch />
         <div className="spacer" />
         {rides.length > 0 && (
           <div className="data-chip" ref={popRef}>
@@ -142,11 +208,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <span className="fname" title={r.file}>{r.file}</span>
                       <button className="btn btn-ghost" onClick={() => removeFile(r.file)}>Odebrat</button>
                       <span className="fmeta num">
-                        {nf.format(r.kept)} jízd z {nf.format(r.rows)} řádků
+                        {'stock' in r
+                          ? `${nf.format(r.kept)} jízd · ${nf.format(r.stock)} stavů stanic · ${nf.format(r.relocations)} přesunů (${nf.format(r.relocatedBikes)} kol)`
+                          : `${nf.format(r.kept)} jízd z ${nf.format(r.rows)} řádků`}
                       </span>
                     </li>
                   ))}
                 </ul>
+                {prediction?.warnings.map((w) => <p key={w} className="note warn-note">{w}</p>)}
                 <p className="note">
                   Vyřazeno {nf.format(excluded)} neplatných nebo nespuštěných výpůjček a duplicit.{' '}
                   {noEnd > 0 && <>U {nf.format(noEnd)} jízd chybí cílová poloha, na mapě se nezobrazí a do ujetých km se nepočítají. </>}
@@ -159,7 +228,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
         <FormatSelect compact />
-        <PickFiles className={`btn ${rides.length ? '' : 'btn-primary'}`}>{busy ? 'Načítám…' : 'Nahrát data'}</PickFiles>
+        <PickFiles className={`btn ${rides.length ? '' : 'btn-primary'}`}>{busy ? 'Načítám…' : mode === 'predict' ? 'Nahrát predikci' : 'Nahrát data'}</PickFiles>
         {process.env.NODE_ENV !== 'development' && <form
           method="post"
           action="/api/logout"
@@ -178,7 +247,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <main className="main">{children}</main>
-      {dragging && <div className="drop-overlay">Pusť soubor s výpůjčkami</div>}
+      {dragging && <div className="drop-overlay">{mode === 'predict' ? 'Pusť soubor s predikcí' : 'Pusť soubor s výpůjčkami'}</div>}
+      {ready && !mode && <ModeChooser />}
     </div>
   )
 }
