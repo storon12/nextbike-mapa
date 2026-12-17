@@ -4,10 +4,10 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useData } from '@/lib/store'
-import { nf } from '@/lib/rides'
+import { FORMAT_LABELS, nf, type DataFormat } from '@/lib/rides'
 
 export function PickFiles({ className, children, id }: { className?: string; children: React.ReactNode; id?: string }) {
-  const { addFiles, busy } = useData()
+  const { addFiles, busy, format } = useData()
   const input = useRef<HTMLInputElement>(null)
   return (
     <label
@@ -23,7 +23,7 @@ export function PickFiles({ className, children, id }: { className?: string; chi
         ref={input}
         id={id}
         type="file"
-        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+        accept={ACCEPT[format]}
         multiple
         hidden
         onChange={(e) => {
@@ -32,6 +32,28 @@ export function PickFiles({ className, children, id }: { className?: string; chi
         }}
       />
       {children}
+    </label>
+  )
+}
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const ACCEPT: Record<DataFormat, string> = {
+  auto: `.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,${XLSX_MIME}`,
+  csv: '.csv,.tsv,.txt,text/csv,text/tab-separated-values',
+  xlsx: `.xlsx,${XLSX_MIME}`,
+}
+
+// Výběr formátu nahrávaných dat: starý CSV export z Officu, nebo nový XLSX z nextSTATS.
+export function FormatSelect({ compact }: { compact?: boolean }) {
+  const { format, setFormat } = useData()
+  return (
+    <label className={compact ? 'format-select compact' : 'format-select'}>
+      <span>Formát dat</span>
+      <select value={format} onChange={(e) => setFormat(e.target.value as DataFormat)} aria-label="Formát nahrávaných dat">
+        {(Object.keys(FORMAT_LABELS) as DataFormat[]).map((f) => (
+          <option key={f} value={f}>{compact && f !== 'auto' ? f.toUpperCase() : FORMAT_LABELS[f]}</option>
+        ))}
+      </select>
     </label>
   )
 }
@@ -130,11 +152,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   {noEnd > 0 && <>U {nf.format(noEnd)} jízd chybí cílová poloha, na mapě se nezobrazí a do ujetých km se nepočítají. </>}
                   Data jsou uložená jen v tomto prohlížeči.
                 </p>
+                <FormatSelect />
                 <PickFiles className="btn">Přidat další soubor</PickFiles>
               </div>
             )}
           </div>
         )}
+        <FormatSelect compact />
         <PickFiles className={`btn ${rides.length ? '' : 'btn-primary'}`}>{busy ? 'Načítám…' : 'Nahrát data'}</PickFiles>
         {process.env.NODE_ENV !== 'development' && <form
           method="post"

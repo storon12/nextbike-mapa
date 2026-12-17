@@ -515,3 +515,11 @@ select {
 .login input[aria-invalid] { border-color: var(--bad); }
 .login .btn { height: 40px; }
 .login-error { margin: 0; color: var(--bad); font-size: 14px; }
+
+/* --- Výběr formátu dat --- */
+.format-select { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.format-select select { flex: 1; }
+.format-select.compact select { flex: none; }
+@media (max-width: 720px) {
+  .format-select.compact span { display: none; }
+}

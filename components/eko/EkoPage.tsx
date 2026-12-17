@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useData } from '@/lib/store'
 import { DAY_MS, dayKey, dayStart, formatDay, nf } from '@/lib/rides'
 import { benefits, costFor, DEFAULT_CONFIG, DEFAULT_SHARES, rideKm, type CostModel, type Shares } from '@/lib/eko'
-import { PickFiles } from '@/components/AppShell'
+import { FormatSelect, PickFiles } from '@/components/AppShell'
 import EkoCharts from './EkoCharts'
 import Methodology from './Methodology'
 
@@ -99,9 +99,10 @@ export default function EkoPage() {
           <h1>Eko analýza</h1>
           <p>Spočítá socioekonomické přínosy sdílených kol pro město z exportu výpůjček a porovná je s tím, kolik město za systém platí.</p>
           <PickFiles className="dropzone">
-            <strong>Vyber soubor CSV nebo ho sem přetáhni</strong>
+            <strong>Vyber soubor CSV nebo XLSX, nebo ho sem přetáhni</strong>
             <span className="muted">Stejná data pak uvidíš i na mapě jízd.</span>
           </PickFiles>
+          <FormatSelect />
           <p className="privacy">Soubor se zpracuje jen v tomto prohlížeči a nikam se neodesílá.</p>
         </div>
       </div>

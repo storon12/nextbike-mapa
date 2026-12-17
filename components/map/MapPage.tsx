@@ -7,7 +7,7 @@ import { dayKey, dayStart, formatClock, formatDay, nf } from '@/lib/rides'
 import { buildTrips, ridesOverlappingDay, startHistogram, type LngLat } from '@/lib/trips'
 import { describeWeather, getWeather, type DayWeather } from '@/lib/weather'
 import { useDarkMode } from '@/lib/useDarkMode'
-import { PickFiles } from '@/components/AppShell'
+import { FormatSelect, PickFiles } from '@/components/AppShell'
 import Timeline from './Timeline'
 import type { MapCanvasHandle } from './MapCanvas'
 
@@ -253,9 +253,10 @@ function EmptyState() {
           pohybovala.
         </p>
         <PickFiles className="dropzone">
-          <strong>Vyber soubor CSV nebo ho sem přetáhni</strong>
+          <strong>Vyber soubor CSV nebo XLSX, nebo ho sem přetáhni</strong>
           <span className="muted">Můžeš nahrát i víc souborů najednou, třeba více měst nebo měsíců.</span>
         </PickFiles>
+        <FormatSelect />
         <p className="privacy">
           Soubor se zpracuje jen v tomto prohlížeči a nikam se neodesílá. Jména, e-maily a telefony zákazníků se při načtení zahodí.
         </p>

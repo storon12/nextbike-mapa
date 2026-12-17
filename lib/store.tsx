@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { parseRentalsFile, type FileReport, type Ride } from './rides'
+import { parseRentalsFile, type DataFormat, type FileReport, type Ride } from './rides'
 import { detectAreas, loadStations, type Area, type StationData } from './geo'
 
 type SavedFile = { report: FileReport; rides: Ride[] }
@@ -43,6 +43,8 @@ type DataState = {
   areas: Area[]
   rideArea: Int32Array
   stations: StationData | null
+  format: DataFormat
+  setFormat: (f: DataFormat) => void
   addFiles: (files: File[]) => Promise<void>
   removeFile: (name: string) => void
   dismissError: () => void
@@ -56,11 +58,20 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved>({ files: [] })
   const [stations, setStations] = useState<StationData | null>(null)
+  const [format, setFormatState] = useState<DataFormat>('auto')
+
+  const setFormat = useCallback((f: DataFormat) => {
+    setFormatState(f)
+    try { localStorage.setItem('nextbike-format', f) } catch {}
+  }, [])
 
   useEffect(() => {
     if (window.location.pathname === '/login') return
     loadStations().then(setStations).catch(() => setError('Seznam stanic se nepodařilo načíst. Zkus stránku obnovit.'))
     idb<Saved>('readonly', (s) => s.get('saved')).then((v) => {
+      // Vybraný formát nahrávaných dat si prohlížeč pamatuje.
+      const f = localStorage.getItem('nextbike-format')
+      if (f === 'csv' || f === 'xlsx' || f === 'auto') setFormatState(f)
       if (v?.files?.length) setSaved(v)
       setReady(true)
     })
@@ -71,7 +82,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     setBusy(true)
     setError(null)
     try {
-      const results = await Promise.allSettled(files.map(parseRentalsFile))
+      const results = await Promise.allSettled(files.map((f) => parseRentalsFile(f, format)))
       const errors = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected').map((r) => String(r.reason?.message ?? r.reason))
       const ok = results.filter((r): r is PromiseFulfilledResult<{ rides: Ride[]; report: FileReport }> => r.status === 'fulfilled').map((r) => r.value)
       if (errors.length) setError(errors.join(' '))
@@ -86,7 +97,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setBusy(false)
     }
-  }, [])
+  }, [format])
 
   const removeFile = useCallback((name: string) => {
     setSaved((prev) => {
@@ -112,6 +123,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const value: DataState = {
     ready, busy, error, stations, areas, rideArea,
     rides, reports: saved.files.map((f) => f.report),
+    format, setFormat,
     addFiles, removeFile, dismissError: () => setError(null),
   }
 
