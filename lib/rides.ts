@@ -114,7 +114,9 @@ export async function parseRentalsFile(file: File, format: DataFormat = 'auto'):
   if (missing.length) {
     throw new Error(`Soubor ${file.name} nevypadá jako export výpůjček z Nextbike (chybí sloupce: ${missing.join(', ')}).`)
   }
-  if (!rows.length) throw new Error(`Soubor ${file.name} neobsahuje žádné výpůjčky.`)
+  if (!rows.length) {
+    throw new Error(`Soubor ${file.name} neobsahuje žádné výpůjčky – je v něm jen řádek se záhlavím sloupců. Export byl stažený prázdný, zkontroluj při stahování vybrané město a období.`)
+  }
 
   const fromCol = fields.includes('start_place_id') ? 'start_place_id' : 'start_place'
   const toCol = fields.includes('end_place_id') ? 'end_place_id' : 'end_place'
